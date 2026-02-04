@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Tin ❤️ Xù - Photobooth</title>
+  <link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    /* --- 1. CẤU HÌNH GIAO DIỆN (THEME) --- */
+    :root {
+      --bg-pink: #ffeef2;
+      --card-bg: #fff;
+      --tape-color: rgba(255, 255, 255, 0.6);
+      --accent-color: #ff6b81; /* Màu hồng đậm */
+      --text-color: #583c3c;
+      --shadow: 0 10px 20px rgba(0,0,0,0.1);
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0; padding: 0;
+      min-height: 100vh;
+      background-color: var(--bg-pink);
+      /* Hiệu ứng giấy nhám (Grainy texture) */
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.08'/%3E%3C/svg%3E");
+      font-family: 'Nunito', sans-serif;
+      overflow-x: hidden;
+      display: flex; flex-direction: column; align-items: center;
+    }
+
+    /* --- 2. MÀN HÌNH LOADING --- */
+    #loading-screen {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: #fff0f5; z-index: 9999;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: opacity 0.5s;
+    }
+    .heart-loader {
+      font-size: 60px; animation: heartbeat 1s infinite; margin-bottom: 20px;
+    }
+    .progress-bar {
+      width: 200px; height: 10px; background: #eee; border-radius: 5px; overflow: hidden;
+    }
+    .progress-fill {
+      width: 0%; height: 100%; background: var(--accent-color); transition: width 0.3s;
+    }
+    .loading-text { margin-top: 10px; color: var(--text-color); font-size: 14px; }
+
+    /* --- 3. TIÊU ĐỀ & ĐIỂM SỐ --- */
+    header {
+      text-align: center; margin: 20px 0 10px; z-index: 2;
+    }
+    h1 {
+      font-family: 'Pacifico', cursive; color: var(--accent-color);
+      font-size: 2.2rem; margin: 0;
+      text-shadow: 2px 2px 0px #fff;
+    }
+    .subtitle { color: var(--text-color); font-size: 0.9rem; margin-top: 5px; opacity: 0.8; }
+    
+    .status-bar {
+      margin-top: 10px;
+      display: flex; gap: 15px; justify-content: center;
+    }
+    .badge {
+      background: white; padding: 5px 15px; border-radius: 20px;
+      font-weight: 800; color: var(--accent-color);
+      box-shadow: 0 4px 10px rgba(255, 107, 129, 0.2);
+      font-size: 0.85rem;
+    }
+
+    /* --- 4. KHUNG GAME (GRID) --- */
+    .game-board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      padding: 15px;
+      width: 100%; max-width: 420px;
+      margin-bottom: 50px;
+      perspective: 1000px;
+    }
+
+    /* --- 5. THIẾT KẾ THẺ PHOTOBOOTH --- */
+    .card {
+      aspect-ratio: 3/4.2;
+      position: relative;
+      cursor: pointer;
+      transform-style: preserve-3d;
+      transform: scale(1);
+      transition: transform 0.6s cubic-bezier(0.4, 0.0, 0.2, 1);
+    }
+    .card.flip { transform: rotateY(180deg); }
+    .card.matched { animation: popIn 0.5s forwards; }
+
+    /* Miếng băng dính (Washi Tape) */
+    .card::before {
+      content: ''; position: absolute;
+      top: -8px; left: 50%; transform: translateX(-50%) rotate(-2deg);
+      width: 40%; height: 12px;
+      background: rgba(255,255,255,0.4);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+      z-index: 10;
+      backdrop-filter: blur(2px);
+      border-left: 1px dashed rgba(0,0,0,0.1);
+      border-right: 1px dashed rgba(0,0,0,0.1);
+    }
+
+    .face {
+      position: absolute; width: 100%; height: 100%;
+      backface-visibility: hidden; border-radius: 6px;
+      box-shadow: 2px 4px 8px rgba(0,0,0,0.15);
+      overflow: hidden;
+    }
+
+    /* Mặt sau (Úp) */
+    .front {
+      background: var(--accent-color);
+      /* Pattern kẻ sọc chéo */
+      background-image: repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,255,255,0.2) 10px, rgba(255,255,255,0.2) 20px);
+      display: flex; align-items: center; justify-content: center;
+      border: 4px solid white;
+    }
+    .front span { font-size: 24px; color: white; animation: float 3s ease-in-out infinite; }
+
+    /* Mặt trước (Ảnh) */
+    .back {
+      background: white; transform: rotateY(180deg);
+      padding: 6px 6px 20px 6px; /* Chừa phần trắng bên dưới */
+      display: flex; flex-direction: column;
+    }
+    .photo-area {
+      flex: 1; width: 100%; background: #eee;
+      border-radius: 2px; overflow: hidden;
+    }
+    .photo-area img { width: 100%; height: 100%; object-fit: cover; }
+    
+    /* Chữ ký nhỏ dưới ảnh */
+    .date-stamp {
+      font-family: 'Courier New', monospace;
+      font-size: 8px; color: #aaa; text-align: right; margin-top: 4px;
+    }
+
+    /* --- 6. PHẦN TROLL & POPUP --- */
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.6); backdrop-filter: blur(5px);
+      z-index: 1000;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0; visibility: hidden; transition: 0.3s;
+    }
+    .modal-overlay.show { opacity: 1; visibility: visible; }
+
+    .modal-box {
+      background: white; width: 85%; max-width: 320px;
+      padding: 25px; border-radius: 20px;
+      text-align: center;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+      transform: scale(0.8); transition: 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .modal-overlay.show .modal-box { transform: scale(1); }
+
+    .modal-icon { font-size: 50px; margin-bottom: 15px; }
+    .modal-title { font-weight: 900; font-size: 1.2rem; color: var(--text-color); margin-bottom: 10px; }
+    .modal-text { color: #666; font-size: 0.95rem; line-height: 1.5; margin-bottom: 20px; }
+
+    /* Nút bấm */
+    .btn {
+      background: var(--accent-color); color: white;
+      border: none; padding: 12px 25px; border-radius: 50px;
+      font-weight: 700; font-size: 1rem; cursor: pointer;
+      box-shadow: 0 5px 15px rgba(255, 107, 129, 0.4);
+      transition: transform 0.2s;
+    }
+    .btn:active { transform: scale(0.95); }
+    .btn-secondary { background: #eee; color: #555; box-shadow: none; }
+
+    /* Canvas Pháo giấy */
+    #confetti-canvas {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      pointer-events: none; z-index: 900;
+    }
+
+    /* --- 7. ANIMATIONS --- */
+    @keyframes heartbeat { 0% { transform: scale(1); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+    @keyframes popIn { 0% { transform: rotateY(180deg) scale(1); } 50% { transform: rotateY(180deg) scale(1.1); } 100% { transform: rotateY(180deg) scale(1); } }
+
+  </style>
+</head>
+<body>
+
+  <div id="loading-screen">
+    <div class="heart-loader">💖</div>
+    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+    <div class="loading-text">Đang rửa ảnh cho Xù... <span id="percent">0%</span></div>
+  </div>
+
+  <header>
+    <h1>Tin ❤️ Xù</h1>
+    <div class="subtitle">Photobooth Kỷ Niệm</div>
+    <div class="status-bar">
+      <div class="badge" id="timer">00:00</div>
+      <div class="badge" id="moves">Lần thử: 0</div>
+    </div>
+  </header>
+
+  <div class="game-board" id="board">
+    </div>
+
+  <canvas id="confetti-canvas"></canvas>
+
+  <div class="modal-overlay" id="modal-warning">
+    <div class="modal-box">
+      <div class="modal-icon">⚠️</div>
+      <div class="modal-title">Cảnh Báo Hệ Thống!</div>
+      <div class="modal-text">Phát hiện người chơi quá đáng yêu gây tràn bộ nhớ. Cần xác minh danh tính để nhận quà.</div>
+      <button class="btn" onclick="nextStep(1)">Xác minh ngay</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modal-question">
+    <div class="modal-box">
+      <div class="modal-icon">🤔</div>
+      <div class="modal-title">Câu hỏi bảo mật</div>
+      <div class="modal-text">Ai là người yêu Xù nhất trên đời?</div>
+      <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+        <button class="btn btn-secondary" id="btn-run" onmouseover="runAway()" onclick="runAway()">Người khác</button>
+        <button class="btn" onclick="nextStep(2)">Tin Chứ Ai</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modal-reward">
+    <div class="modal-box">
+      <div class="modal-icon">🥰</div>
+      <div class="modal-title">Xác minh thành công!</div>
+      <div class="modal-text">Phần thưởng cho bé ngoan là một nụ hôn siêu to khổng lồ. Nhận hông?</div>
+      <button class="btn" onclick="finishGame()">Nhận luôn 💋</button>
+    </div>
+  </div>
+
+  <script>
+    // --- CẤU HÌNH ---
+    const TOTAL_IMAGES = 10; // Số lượng ảnh (img1 -> img10)
+    const board = document.getElementById('board');
+    
+    let cards = [];
+    let hasFlippedCard = false;
+    let lockBoard = false;
+    let firstCard, secondCard;
+    let matches = 0;
+    let moves = 0;
+    let timerInterval;
+    let seconds = 0;
+
+    // --- 1. PRELOAD IMAGES (Tải ảnh trước) ---
+    const preloadImages = () => {
+      let loaded = 0;
+      const totalAssets = TOTAL_IMAGES;
+      
+      for (let i = 1; i <= TOTAL_IMAGES; i++) {
+        const img = new Image();
+        img.src = `img${i}.jpg`; // Tên file ảnh
+        img.onload = () => {
+          loaded++;
+          updateProgress(loaded, totalAssets);
+        };
+        img.onerror = () => {
+          // Nếu lỗi (ví dụ chưa có ảnh), vẫn cho qua để test
+          loaded++; 
+          updateProgress(loaded, totalAssets);
+        };
+      }
+    };
+
+    function updateProgress(loaded, total) {
+      const percent = Math.floor((loaded / total) * 100);
+      document.getElementById('progress').style.width = percent + '%';
+      document.getElementById('percent').innerText = percent + '%';
+      
+      if (loaded === total) {
+        setTimeout(() => {
+          document.getElementById('loading-screen').style.opacity = '0';
+          setTimeout(() => {
+            document.getElementById('loading-screen').style.display = 'none';
+            initGame(); // Bắt đầu game khi tải xong
+          }, 500);
+        }, 800);
+      }
+    }
+
+    // --- 2. GAME LOGIC ---
+    function initGame() {
+      // Tạo danh sách ảnh (nhân đôi)
+      let indices = [];
+      for (let i = 1; i <= TOTAL_IMAGES; i++) indices.push(i, i);
+      
+      // Xáo trộn (Fisher-Yates)
+      indices.sort(() => Math.random() - 0.5);
+
+      // Render HTML
+      board.innerHTML = '';
+      indices.forEach(i => {
+        const card = document.createElement('div');
+        card.classList.add('card');
+        card.dataset.framework = i;
+        card.innerHTML = `
+          <div class="face front"><span>❤️</span></div>
+          <div class="face back">
+            <div class="photo-area"><img src="img${i}.jpg" alt="Photo"></div>
+            <div class="date-stamp">2023-${i < 10 ? '0' + i : i}</div>
+          </div>
+        `;
+        card.addEventListener('click', flipCard);
+        board.appendChild(card);
+      });
+
+      startTimer();
+    }
+
+    function flipCard() {
+      if (lockBoard) return;
+      if (this === firstCard) return;
+
+      this.classList.add('flip');
+
+      if (!hasFlippedCard) {
+        hasFlippedCard = true;
+        firstCard = this;
+        return;
+      }
+
+      secondCard = this;
+      moves++;
+      document.getElementById('moves').innerText = `Lần thử: ${moves}`;
+      checkForMatch();
+    }
+
+    function checkForMatch() {
+      let isMatch = firstCard.dataset.framework === secondCard.dataset.framework;
+      isMatch ? disableCards() : unflipCards();
+    }
+
+    function disableCards() {
+      lockBoard = true;
+      setTimeout(() => {
+        firstCard.classList.add('matched');
+        secondCard.classList.add('matched');
+        // Rung nhẹ
+        if (navigator.vibrate) navigator.vibrate(50);
+        resetBoard();
+      }, 400);
+
+      firstCard.removeEventListener('click', flipCard);
+      secondCard.removeEventListener('click', flipCard);
+
+      matches++;
+      if (matches === TOTAL_IMAGES) {
+        clearInterval(timerInterval);
+        setTimeout(startTrollSequence, 1200);
+      }
+    }
+
+    function unflipCards() {
+      lockBoard = true;
+      setTimeout(() => {
+        firstCard.classList.remove('flip');
+        secondCard.classList.remove('flip');
+        resetBoard();
+      }, 1000);
+    }
+
+    function resetBoard() {
+      [hasFlippedCard, lockBoard] = [false, false];
+      [firstCard, secondCard] = [null, null];
+    }
+
+    function startTimer() {
+      timerInterval = setInterval(() => {
+        seconds++;
+        let m = Math.floor(seconds / 60).toString().padStart(2, '0');
+        let s = (seconds % 60).toString().padStart(2, '0');
+        document.getElementById('timer').innerText = `${m}:${s}`;
+      }, 1000);
+    }
+
+    // --- 3. TROLL LOGIC (PHẦN QUAN TRỌNG) ---
+    function startTrollSequence() {
+      // Bước 1: Hiện cảnh báo
+      document.getElementById('modal-warning').classList.add('show');
+    }
+
+    function nextStep(step) {
+      if (step === 1) {
+        document.getElementById('modal-warning').classList.remove('show');
+        setTimeout(() => {
+          document.getElementById('modal-question').classList.add('show');
+        }, 300);
+      } else if (step === 2) {
+        document.getElementById('modal-question').classList.remove('show');
+        fireConfetti(); // Bắn pháo giấy
+        setTimeout(() => {
+          document.getElementById('modal-reward').classList.add('show');
+        }, 300);
+      }
+    }
+
+    // Hàm làm nút chạy trốn
+    function runAway() {
+      const btn = document.getElementById('btn-run');
+      // Di chuyển ngẫu nhiên trong khoảng ngắn
+      const x = (Math.random() - 0.5) * 200;
+      const y = (Math.random() - 0.5) * 200;
+      btn.style.transform = `translate(${x}px, ${y}px)`;
+    }
+
+    function finishGame() {
+      alert("Tin cũng yêu Xù lắm lắm! ❤️❤️❤️");
+      document.getElementById('modal-reward').classList.remove('show');
+    }
+
+    // --- 4. CONFETTI EFFECT (Pháo giấy đơn giản) ---
+    function fireConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const pieces = [];
+      const colors = ['#ff6b81', '#ff4757', '#2ed573', '#1e90ff', '#ffa502'];
+
+      for (let i = 0; i < 150; i++) {
+        pieces.push({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height - canvas.height,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          size: Math.random() * 10 + 5,
+          speed: Math.random() * 5 + 2,
+          angle: Math.random() * 360
+        });
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          ctx.fillStyle = p.color;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle * Math.PI / 180);
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+          ctx.restore();
+
+          p.y += p.speed;
+          p.angle += 5;
+          if (p.y > canvas.height) p.y = -20;
+        });
+        requestAnimationFrame(draw);
+      }
+      draw();
+    }
+
+    // Kích hoạt Preload
+    preloadImages();
+
+  </script>
+</body>
+</html>
